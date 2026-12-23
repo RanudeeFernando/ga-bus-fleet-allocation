@@ -38,39 +38,15 @@ def run_query(query: dict, base: str = BASE) -> pd.DataFrame:
     return pd.read_csv(io.StringIO(response.text))
 
 
-def download_route_totals(year: int = 2025) -> pd.DataFrame:
-    """Total boardings per route for one calendar year, busiest first.
-
-    Used only to choose which routes to study.
-    """
-    log.info("Downloading route totals for %d", year)
-    query = {
-        "$select": "bus_route, sum(ridership) AS total",
-        "$where": (
-            f"transit_timestamp between '{year}-01-01T00:00:00' "
-            f"and '{year}-12-31T23:00:00'"
-        ),
-        "$group": "bus_route",
-        "$order": "total DESC",
-        "$limit": 1000,
-    }
-    routes = run_query(query)
-    RAW_DIR.mkdir(parents=True, exist_ok=True)
-    out_path = RAW_DIR / f"route_totals_{year}.csv"
-    routes.to_csv(out_path, index=False)
-    log.info("Saved %d routes to %s", len(routes), out_path)
-    return routes
-
-
 def download_monthly_totals(start: str = "2025-01", end: str | None = None) -> pd.DataFrame:
     """Total boardings per route per month, one month per request.
 
     Asking month by month keeps each server query small enough not to time out.
-    Each month is cached in data/raw/monthly/, so re-runs skip finished months.
+    Each month is cached in data/raw/monthly_route_totals/, so re-runs skip finished months.
     """
-    end = end or pd.Timestamp.today().strftime("%Y-%m")
+    end = end or str(pd.Period.now("M") - 1)  # last complete month
     months = pd.period_range(start, end, freq="M")
-    cache_dir = RAW_DIR / "monthly"
+    cache_dir = RAW_DIR / "monthly_route_totals"
     cache_dir.mkdir(parents=True, exist_ok=True)
 
     frames = []
@@ -110,12 +86,12 @@ def download_hourly_ridership(start: str = "2025-01", end: str | None = None) ->
     """Hourly boardings per route for the routes in data/processed/selected_routes.csv.
 
     Sums over payment methods and fare classes. Downloads month by month,
-    caching each month in data/raw/hourly/. Skips the current, unfinished month.
+    caching each month in data/raw/hourly_ridership_by_month/. Skips the current, unfinished month.
     """
     routes = pd.read_csv(PROCESSED_DIR / "selected_routes.csv")["route"].tolist()
     route_list = ", ".join(f"'{r}'" for r in routes)  # 'B6', 'B1', ...
     end = end or str(pd.Period.now("M") - 1)  # last complete month
-    cache_dir = RAW_DIR / "hourly"
+    cache_dir = RAW_DIR / "hourly_ridership_by_month"
     cache_dir.mkdir(parents=True, exist_ok=True)
 
     frames = []
@@ -156,12 +132,12 @@ def download_segment_speeds(start: str = "2025-01", end: str | None = None) -> p
 
     One row per route, direction, segment, month, day of week and hour.
     Summing the segments gives the round-trip time T used in the GA.
-    Downloads month by month, caching each month in data/raw/segments/.
+    Downloads month by month, caching each month in data/raw/segment_speeds_by_month/.
     """
     routes = pd.read_csv(PROCESSED_DIR / "selected_routes.csv")["route"].tolist()
     route_list = ", ".join(f"'{r}'" for r in routes)
     end = end or str(pd.Period.now("M") - 1)
-    cache_dir = RAW_DIR / "segments"
+    cache_dir = RAW_DIR / "segment_speeds_by_month"
     cache_dir.mkdir(parents=True, exist_ok=True)
     columns = ("year, month, day_of_week, hour_of_day, route_id, direction, route_type, "
                "stop_order, timepoint_stop_id, next_timepoint_stop_id, "
@@ -199,24 +175,19 @@ def download_segment_speeds(start: str = "2025-01", end: str | None = None) -> p
 
 
 if __name__ == "__main__":
-    # 2025 route totals, used for route selection
-    totals_path = RAW_DIR / "route_totals_2025.csv"
-    if totals_path.exists():
-        log.info("Route totals already downloaded, skipping (%s)", totals_path)
-    else:
-        download_route_totals()
-
-    # Monthly totals per route, used for route selection
+    # Monthly totals for all routes, used by notebooks/01_route_selection.ipynb
     monthly_path = RAW_DIR / "monthly_totals_by_route.csv"
     if monthly_path.exists():
         log.info("Monthly totals already downloaded, skipping (%s)", monthly_path)
     else:
         download_monthly_totals()
 
-    # Hourly ridership for the selected routes; cached months are skipped
-    hourly = download_hourly_ridership()
-    print(hourly.head(10).to_string(index=False))
-
-    # Segment travel times for the selected routes; cached months are skipped
-    segments = download_segment_speeds()
-    print(segments.head(10).to_string(index=False))
+    # Hourly ridership and segment speeds need the route list from notebook 01
+    if not (PROCESSED_DIR / "selected_routes.csv").exists():
+        log.info("No selected_routes.csv yet: run notebooks/01_route_selection.ipynb, "
+                 "then run this script again")
+    else:
+        hourly = download_hourly_ridership()
+        print(hourly.head(10).to_string(index=False))
+        segments = download_segment_speeds()
+        print(segments.head(10).to_string(index=False))
