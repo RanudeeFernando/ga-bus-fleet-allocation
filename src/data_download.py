@@ -14,7 +14,9 @@ import pandas as pd
 import requests
 
 BASE = "https://data.ny.gov/resource/gxb3-akrn.csv?"
+SEGMENTS_BASE = "https://data.ny.gov/resource/kufs-yh3x.csv?"  # MTA Bus Route Segment Speeds
 RAW_DIR = Path(__file__).resolve().parent.parent / "data" / "raw"
+PROCESSED_DIR = RAW_DIR.parent / "processed"
 TIMEOUT_SECONDS = 600  # give up after 10 minutes
 
 logging.basicConfig(level=logging.INFO,
@@ -23,9 +25,9 @@ logging.basicConfig(level=logging.INFO,
 log = logging.getLogger(__name__)
 
 
-def run_query(query: dict) -> pd.DataFrame:
+def run_query(query: dict, base: str = BASE) -> pd.DataFrame:
     """Send a SoQL query to the portal and return the result as a DataFrame."""
-    url = BASE + urlencode(query)
+    url = base + urlencode(query)
     log.info("Query URL: %s", url)
     log.info("Waiting for the server to calculate (can take a few minutes)...")
     start = time.time()
@@ -103,12 +105,118 @@ def download_monthly_totals(start: str = "2025-01", end: str | None = None) -> p
              monthly["month"].nunique(), out_path)
     return monthly
 
+
+def download_hourly_ridership(start: str = "2025-01", end: str | None = None) -> pd.DataFrame:
+    """Hourly boardings per route for the routes in data/processed/selected_routes.csv.
+
+    Sums over payment methods and fare classes. Downloads month by month,
+    caching each month in data/raw/hourly/. Skips the current, unfinished month.
+    """
+    routes = pd.read_csv(PROCESSED_DIR / "selected_routes.csv")["route"].tolist()
+    route_list = ", ".join(f"'{r}'" for r in routes)  # 'B6', 'B1', ...
+    end = end or str(pd.Period.now("M") - 1)  # last complete month
+    cache_dir = RAW_DIR / "hourly"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+
+    frames = []
+    for m in pd.period_range(start, end, freq="M"):
+        path = cache_dir / f"{m}.csv"
+        if path.exists():
+            log.info("%s already downloaded, skipping", m)
+            frames.append(pd.read_csv(path))
+            continue
+        first = m.start_time.strftime("%Y-%m-%dT%H:%M:%S")
+        after = (m + 1).start_time.strftime("%Y-%m-%dT%H:%M:%S")
+        query = {
+            "$select": "transit_timestamp, bus_route, sum(ridership) AS ridership",
+            "$where": (
+                f"bus_route in ({route_list}) and "
+                f"transit_timestamp >= '{first}' and transit_timestamp < '{after}'"
+            ),
+            "$group": "transit_timestamp, bus_route",
+            "$order": "transit_timestamp, bus_route",
+            "$limit": 50000,
+        }
+        log.info("Month %s", m)
+        df = run_query(query)
+        df.to_csv(path, index=False)
+        log.info("%s: %d rows", m, len(df))
+        frames.append(df)
+
+    hourly = pd.concat(frames, ignore_index=True)
+    out_path = RAW_DIR / "hourly_ridership_selected.csv"
+    hourly.to_csv(out_path, index=False)
+    log.info("Saved %d rows (%d routes) to %s",
+             len(hourly), hourly["bus_route"].nunique(), out_path)
+    return hourly
+
+
+def download_segment_speeds(start: str = "2025-01", end: str | None = None) -> pd.DataFrame:
+    """Average travel time per timepoint segment for the selected routes.
+
+    One row per route, direction, segment, month, day of week and hour.
+    Summing the segments gives the round-trip time T used in the GA.
+    Downloads month by month, caching each month in data/raw/segments/.
+    """
+    routes = pd.read_csv(PROCESSED_DIR / "selected_routes.csv")["route"].tolist()
+    route_list = ", ".join(f"'{r}'" for r in routes)
+    end = end or str(pd.Period.now("M") - 1)
+    cache_dir = RAW_DIR / "segments"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    columns = ("year, month, day_of_week, hour_of_day, route_id, direction, route_type, "
+               "stop_order, timepoint_stop_id, next_timepoint_stop_id, "
+               "road_distance, average_travel_time, bus_trip_count")
+
+    frames = []
+    for m in pd.period_range(start, end, freq="M"):
+        path = cache_dir / f"{m}.csv"
+        if path.exists():
+            log.info("%s already downloaded, skipping", m)
+            frames.append(pd.read_csv(path))
+            continue
+        query = {
+            "$select": columns,
+            "$where": f"route_id in ({route_list}) and year = {m.year} and month = {m.month}",
+            "$order": "route_id, direction, day_of_week, hour_of_day, stop_order",
+            "$limit": 200000,
+        }
+        log.info("Month %s", m)
+        df = run_query(query, base=SEGMENTS_BASE)
+        if df.empty:
+            log.info("No segment data for %s yet, stopping here", m)
+            break
+        df.to_csv(path, index=False)
+        log.info("%s: %d rows", m, len(df))
+        frames.append(df)
+
+    segments = pd.concat(frames, ignore_index=True)
+    out_path = RAW_DIR / "segment_speeds_selected.csv"
+    segments.to_csv(out_path, index=False)
+    log.info("Saved %d rows (%d routes, %d months) to %s",
+             len(segments), segments["route_id"].nunique(),
+             segments[["year", "month"]].drop_duplicates().shape[0], out_path)
+    return segments
+
+
 if __name__ == "__main__":
+    # 2025 route totals, used for route selection
     totals_path = RAW_DIR / "route_totals_2025.csv"
     if totals_path.exists():
         log.info("Route totals already downloaded, skipping (%s)", totals_path)
     else:
         download_route_totals()
 
-    monthly = download_monthly_totals()
-    print(monthly.head(20).to_string(index=False))
+    # Monthly totals per route, used for route selection
+    monthly_path = RAW_DIR / "monthly_totals_by_route.csv"
+    if monthly_path.exists():
+        log.info("Monthly totals already downloaded, skipping (%s)", monthly_path)
+    else:
+        download_monthly_totals()
+
+    # Hourly ridership for the selected routes; cached months are skipped
+    hourly = download_hourly_ridership()
+    print(hourly.head(10).to_string(index=False))
+
+    # Segment travel times for the selected routes; cached months are skipped
+    segments = download_segment_speeds()
+    print(segments.head(10).to_string(index=False))
