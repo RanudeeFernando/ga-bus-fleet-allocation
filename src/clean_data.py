@@ -173,7 +173,7 @@ def build_slots(travel: pd.DataFrame, blocks: pd.DataFrame) -> pd.DataFrame:
     return slots
 
 
-if __name__ == "__main__":
+def main() -> None:
     blocks, hour_to_block = load_time_blocks()
 
     demand = clean_demand(blocks, hour_to_block)
@@ -186,4 +186,7 @@ if __name__ == "__main__":
     slots.to_csv(PROCESSED_DIR / "slots.csv", index=False)
 
     log.info("Saved demand_by_block.csv, travel_times_by_block.csv and slots.csv to %s", PROCESSED_DIR)
-    print(slots.to_string(index=False))
+
+
+if __name__ == "__main__":
+    main()

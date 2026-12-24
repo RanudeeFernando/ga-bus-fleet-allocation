@@ -1,8 +1,10 @@
-"""Download MTA bus ridership data from New York State's open data portal.
+"""Download MTA bus data from New York State's open data portal (data.ny.gov).
 
-Source: "MTA Bus Hourly Ridership: Beginning 2025" (data.ny.gov, dataset gxb3-akrn).
+Sources:
+    MTA Bus Hourly Ridership: Beginning 2025   dataset gxb3-akrn
+    MTA Bus Route Segment Speeds               dataset kufs-yh3x
 The portal's SoQL API aggregates the data on the server, so we never download
-the full ~167 million rows.
+the full ~167 million ridership rows.
 """
 import io
 import logging
@@ -174,7 +176,7 @@ def download_segment_speeds(start: str = "2025-01", end: str | None = None) -> p
     return segments
 
 
-if __name__ == "__main__":
+def main() -> None:
     # Monthly totals for all routes, used by notebooks/01_route_selection.ipynb
     monthly_path = RAW_DIR / "monthly_totals_by_route.csv"
     if monthly_path.exists():
@@ -187,7 +189,9 @@ if __name__ == "__main__":
         log.info("No selected_routes.csv yet: run notebooks/01_route_selection.ipynb, "
                  "then run this script again")
     else:
-        hourly = download_hourly_ridership()
-        print(hourly.head(10).to_string(index=False))
-        segments = download_segment_speeds()
-        print(segments.head(10).to_string(index=False))
+        download_hourly_ridership()
+        download_segment_speeds()
+
+
+if __name__ == "__main__":
+    main()

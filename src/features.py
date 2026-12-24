@@ -80,7 +80,7 @@ def add_split(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-if __name__ == "__main__":
+def main() -> None:
     demand = pd.read_csv(PROCESSED_DIR / "demand_by_block.csv", parse_dates=["service_date"])
     features = add_split(add_lags(add_calendar(demand)))
     block_order = pd.read_csv(PROCESSED_DIR / "time_blocks.csv")["block"]
@@ -96,4 +96,7 @@ if __name__ == "__main__":
     log.info("Rows with a target and all lags, by split:\n%s", summary.to_string())
     impact_days = features.groupby("holiday_impact")["service_date"].nunique()
     log.info("Days by holiday impact (0 none, 1 moderate, 2 major): %s", impact_days.to_dict())
-    print(features[features["route"] == "B6"].iloc[200:206].to_string(index=False))
+
+
+if __name__ == "__main__":
+    main()

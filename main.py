@@ -1,0 +1,82 @@
+"""Run the whole project pipeline in order (so far: download to the feature table).
+
+    python main.py                     run every step, skipping finished ones
+    python main.py --rerun-notebooks   also re-run the notebooks (refreshes their outputs)
+
+Steps:
+    1. Download monthly totals for all routes      src/data_download.py
+    2. Pick the 15 routes                           notebooks/01_route_selection.ipynb
+    3. Download hourly ridership and segment speeds src/data_download.py
+    4. EDA and time blocks                          notebooks/02_eda.ipynb
+    5. Clean tables (demand, travel times, slots)   src/clean_data.py
+    6. Feature table for the forecast               src/features.py
+
+Downloads are cached month by month, so re-runs only fetch what is missing.
+"""
+import argparse
+import logging
+import time
+from pathlib import Path
+
+import nbformat
+from nbclient import NotebookClient
+
+from src import clean_data, data_download, features
+
+ROOT = Path(__file__).resolve().parent
+NOTEBOOKS = ROOT / "notebooks"
+PROCESSED = ROOT / "data" / "processed"
+
+log = logging.getLogger("pipeline")
+
+
+def run_notebook(name: str) -> None:
+    """Execute a notebook top to bottom and save it with its new outputs."""
+    path = NOTEBOOKS / name
+    log.info("Running %s ...", name)
+    start = time.time()
+    nb = nbformat.read(path, as_version=4)
+    NotebookClient(nb, timeout=1800, kernel_name="python3",
+                   resources={"metadata": {"path": str(NOTEBOOKS)}}).execute()
+    nbformat.write(nb, path)
+    log.info("%s finished in %.0f s", name, time.time() - start)
+
+
+def notebook_step(name: str, output: Path, rerun: bool) -> None:
+    """Run a notebook unless its output file already exists."""
+    if output.exists() and not rerun:
+        log.info("Skipping %s (%s already exists)", name, output.name)
+    else:
+        run_notebook(name)
+
+
+def main(rerun_notebooks: bool) -> None:
+    log.info("Step 1: downloading monthly ridership totals for all routes")
+    if (data_download.RAW_DIR / "monthly_totals_by_route.csv").exists():
+        log.info("Skipping (monthly_totals_by_route.csv already exists)")
+    else:
+        data_download.download_monthly_totals()
+
+    log.info("Step 2: running route selection (notebooks/01_route_selection.ipynb)")
+    notebook_step("01_route_selection.ipynb", PROCESSED / "selected_routes.csv", rerun_notebooks)
+
+    log.info("Step 3: downloading hourly ridership and segment speeds for the selected routes")
+    data_download.download_hourly_ridership()
+    data_download.download_segment_speeds()
+
+    log.info("Step 4: running EDA and time blocks (notebooks/02_eda.ipynb)")
+    notebook_step("02_eda.ipynb", PROCESSED / "time_blocks.csv", rerun_notebooks)
+
+    log.info("Step 5: cleaning data into demand, travel time and slot tables")
+    clean_data.main()
+
+    log.info("Step 6: building the feature table for the forecast")
+    features.main()
+    log.info("Pipeline finished")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Run the data pipeline from download to features.")
+    parser.add_argument("--rerun-notebooks", action="store_true",
+                        help="re-run the notebooks even if their outputs exist")
+    main(parser.parse_args().rerun_notebooks)
