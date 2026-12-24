@@ -10,11 +10,13 @@ Steps:
     4. EDA and time blocks                          notebooks/02_eda.ipynb
     5. Clean tables (demand, travel times, slots)   src/clean_data.py
     6. Feature table for the forecast               src/features.py
+    7. Demand forecast (ML)                         notebooks/03_demand_forecast.ipynb
 
 Downloads are cached month by month, so re-runs only fetch what is missing.
 """
 import argparse
 import logging
+import os
 import time
 from pathlib import Path
 
@@ -36,6 +38,7 @@ def run_notebook(name: str) -> None:
     log.info("Running %s ...", name)
     start = time.time()
     nb = nbformat.read(path, as_version=4)
+    os.environ.pop("MPLBACKEND", None)        # PyCharm sets this, which stops charts showing in the notebook
     NotebookClient(nb, timeout=1800, kernel_name="python3",
                    resources={"metadata": {"path": str(NOTEBOOKS)}}).execute()
     nbformat.write(nb, path)
@@ -72,6 +75,9 @@ def main(rerun_notebooks: bool) -> None:
 
     log.info("Step 6: building the feature table for the forecast")
     features.main()
+
+    log.info("Step 7: running the demand forecast (notebooks/03_demand_forecast.ipynb)")
+    notebook_step("03_demand_forecast.ipynb", ROOT / "results" / "ml" / "test_predictions.csv", rerun_notebooks)
     log.info("Pipeline finished")
 
 
