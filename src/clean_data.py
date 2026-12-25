@@ -8,8 +8,8 @@ Inputs (data/raw/ and data/processed/):
 
 Outputs (data/processed/):
     demand_by_block.csv             boardings per route, service day and block
-    travel_times_by_block.csv       round-trip time T and MTA buses per route, month and block
-    slots.csv                       the 90 genes: typical T, MTA buses and gene range per route and block
+    travel_times_by_block.csv       round-trip time T, MTA buses and route length per route, month and block
+    slots.csv                       the 90 genes: typical T, MTA buses, route length and gene range
 
 The cleaning rules are the ones explored in notebooks/02_eda.ipynb.
 """
@@ -46,6 +46,11 @@ def load_time_blocks() -> tuple[pd.DataFrame, dict[int, str]]:
     return blocks, hour_to_block
 
 
+def load_routes() -> pd.Series:
+    """Names of the selected routes, busiest first."""
+    return pd.read_csv(PROCESSED_DIR / "selected_routes.csv")["route"]
+
+
 def clean_demand(blocks: pd.DataFrame, hour_to_block: dict[int, str]) -> pd.DataFrame:
     """Boardings per route, service day and block.
 
@@ -58,6 +63,7 @@ def clean_demand(blocks: pd.DataFrame, hour_to_block: dict[int, str]) -> pd.Data
     hourly = pd.read_csv(RAW_DIR / "hourly_ridership_selected.csv")
     hourly["timestamp"] = pd.to_datetime(hourly["transit_timestamp"])
     hourly = hourly.rename(columns={"bus_route": "route"})
+    hourly = hourly[hourly["route"].isin(load_routes())]
 
     calendar_day = hourly["timestamp"].dt.normalize()
     daily_total = hourly.groupby(calendar_day)["ridership"].transform("sum")
@@ -109,40 +115,39 @@ def clean_travel_times(blocks: pd.DataFrame, hour_to_block: dict[int, str]) -> p
     """Weekday round-trip time T (minutes) and MTA buses in service per route, month and block.
 
     T = route length / trip-weighted average speed, per direction, summed over directions
-    (one direction for loop routes). School trips are dropped; Local and Limited trips
-    are kept together because the ridership data does not separate them.
-    MTA buses = buses per hour (busiest segment) x T / 60.
+    (one direction for loop routes). School trips are dropped.
+    MTA buses = minutes that buses spend driving on all segments in an hour / 60. Each
+    segment counts its own trips, so a trip that covers part of the route counts in part.
     """
     seg = pd.read_csv(RAW_DIR / "segment_speeds_selected.csv")
-    seg = seg[(seg["route_type"] != "School") & seg["day_of_week"].isin(WEEKDAYS)].copy()
+    seg = seg[seg["route_id"].isin(load_routes()) & (seg["route_type"] != "School")
+              & seg["day_of_week"].isin(WEEKDAYS)].copy()
     lengths = seg.groupby(["route_id", "direction"]).apply(route_length).rename("length_miles")
 
     key = ["route_id", "direction", "year", "month", "day_of_week", "hour_of_day"]
     seg["trip_miles"] = seg["road_distance"] * seg["bus_trip_count"]
     seg["trip_minutes"] = seg["average_travel_time"] * seg["bus_trip_count"]
-    trips_by_type = seg.groupby(key + ["route_type"])["bus_trip_count"].max()
 
     cell = seg.groupby(key)[["trip_miles", "trip_minutes"]].sum()
     cell["mph"] = cell["trip_miles"] / (cell["trip_minutes"] / 60)
-    cell["trips"] = trips_by_type.groupby(key).sum()             # Local + Limited buses
     cell = cell.join(lengths, on=["route_id", "direction"]).reset_index()
     cell["one_way_min"] = cell["length_miles"] / cell["mph"] * 60
     n_days = cell.apply(lambda r: weekdays_in_month(r["year"], r["month"], r["day_of_week"]), axis=1)
-    cell["buses_per_hour"] = cell["trips"] / n_days
+    cell["mta_buses"] = cell["trip_minutes"] / n_days / 60       # trip_minutes covers every such weekday in the month
 
     n_dirs = seg.groupby("route_id")["direction"].nunique()
     hour_key = ["route_id", "year", "month", "day_of_week", "hour_of_day"]
     hourly = cell.groupby(hour_key).agg(T_min=("one_way_min", "sum"), dirs=("direction", "size"),
-                                        buses_per_hour=("buses_per_hour", "mean")).reset_index()
+                                        mta_buses=("mta_buses", "sum")).reset_index()
     hourly = hourly[hourly["dirs"] == hourly["route_id"].map(n_dirs)]
-    hourly["mta_buses"] = hourly["buses_per_hour"] * hourly["T_min"] / 60
     hourly["block"] = hourly["hour_of_day"].map(hour_to_block)
 
     travel = (hourly.groupby(["route_id", "year", "month", "block"])
               .agg(T_min=("T_min", "mean"), mta_buses=("mta_buses", "mean"))
               .reset_index().rename(columns={"route_id": "route"}))
     travel["month"] = pd.PeriodIndex.from_fields(year=travel["year"], month=travel["month"], freq="M").astype(str)
-    travel = travel.drop(columns="year")[["route", "month", "block", "T_min", "mta_buses"]].round(2)
+    travel["route_miles"] = travel["route"].map(lengths.groupby("route_id").mean())    # average of both directions
+    travel = travel.drop(columns="year")[["route", "month", "block", "T_min", "mta_buses", "route_miles"]].round(2)
     travel["block"] = pd.Categorical(travel["block"], categories=blocks["block"], ordered=True)
     travel = travel.sort_values(["route", "month", "block"]).reset_index(drop=True)
     log.info("Travel times: %d rows (%d routes, %d months)",
@@ -158,11 +163,12 @@ def build_slots(travel: pd.DataFrame, blocks: pd.DataFrame) -> pd.DataFrame:
         T_p10=("T_min", lambda x: x.quantile(0.1)),
         T_p90=("T_min", lambda x: x.quantile(0.9)),
         mta_buses=("mta_buses", "median"),
+        route_miles=("route_miles", "first"),
     ).reset_index()
     slots["gene_min"] = slots["mta_buses"].apply(lambda b: max(1, math.floor(GENE_MIN_FACTOR * b)))
     slots["gene_max"] = slots["mta_buses"].apply(lambda b: max(2, math.ceil(GENE_MAX_FACTOR * b)))
 
-    routes = pd.read_csv(PROCESSED_DIR / "selected_routes.csv")["route"]
+    routes = load_routes()
     slots["route"] = pd.Categorical(slots["route"], categories=routes, ordered=True)
     slots["block"] = pd.Categorical(slots["block"], categories=blocks["block"], ordered=True)
     slots = slots.sort_values(["route", "block"]).reset_index(drop=True).round(2)

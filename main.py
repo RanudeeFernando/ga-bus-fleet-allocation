@@ -1,16 +1,17 @@
-"""Run the whole project pipeline in order (so far: download to the feature table).
+"""Run the whole project pipeline in order (so far: download to the scenarios).
 
     python main.py                     run every step, skipping finished ones
     python main.py --rerun-notebooks   also re-run the notebooks (refreshes their outputs)
 
 Steps:
-    1. Download monthly totals for all routes      src/data_download.py
+    1. Download monthly totals and trip types      src/data_download.py
     2. Pick the 15 routes                           notebooks/01_route_selection.ipynb
     3. Download hourly ridership and segment speeds src/data_download.py
     4. EDA and time blocks                          notebooks/02_eda.ipynb
     5. Clean tables (demand, travel times, slots)   src/clean_data.py
     6. Feature table for the forecast               src/features.py
     7. Demand forecast (ML)                         notebooks/03_demand_forecast.ipynb
+    8. Scenarios for the planning weeks             src/scenarios.py
 
 Downloads are cached month by month, so re-runs only fetch what is missing.
 """
@@ -23,7 +24,7 @@ from pathlib import Path
 import nbformat
 from nbclient import NotebookClient
 
-from src import clean_data, data_download, features
+from src import clean_data, data_download, features, scenarios
 
 ROOT = Path(__file__).resolve().parent
 NOTEBOOKS = ROOT / "notebooks"
@@ -54,11 +55,15 @@ def notebook_step(name: str, output: Path, rerun: bool) -> None:
 
 
 def main(rerun_notebooks: bool) -> None:
-    log.info("Step 1: downloading monthly ridership totals for all routes")
+    log.info("Step 1: downloading monthly ridership totals and trip types for all routes")
     if (data_download.RAW_DIR / "monthly_totals_by_route.csv").exists():
         log.info("Skipping (monthly_totals_by_route.csv already exists)")
     else:
         data_download.download_monthly_totals()
+    if (data_download.RAW_DIR / "route_types.csv").exists():
+        log.info("Skipping (route_types.csv already exists)")
+    else:
+        data_download.download_route_types()
 
     log.info("Step 2: running route selection (notebooks/01_route_selection.ipynb)")
     notebook_step("01_route_selection.ipynb", PROCESSED / "selected_routes.csv", rerun_notebooks)
@@ -78,11 +83,13 @@ def main(rerun_notebooks: bool) -> None:
 
     log.info("Step 7: running the demand forecast (notebooks/03_demand_forecast.ipynb)")
     notebook_step("03_demand_forecast.ipynb", ROOT / "results" / "ml" / "test_predictions.csv", rerun_notebooks)
+    log.info("Step 8: building the ridership and travel time scenarios")
+    scenarios.main()
     log.info("Pipeline finished")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Run the data pipeline from download to features.")
+    parser = argparse.ArgumentParser(description="Run the data pipeline from download to scenarios.")
     parser.add_argument("--rerun-notebooks", action="store_true",
                         help="re-run the notebooks even if their outputs exist")
     main(parser.parse_args().rerun_notebooks)

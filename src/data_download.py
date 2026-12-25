@@ -84,6 +84,46 @@ def download_monthly_totals(start: str = "2025-01", end: str | None = None) -> p
     return monthly
 
 
+def download_route_types(start: str = "2025-01", end: str | None = None) -> pd.DataFrame:
+    """Bus trips per route, trip type (Local, Limited, ...) and month, for all routes.
+
+    Comes from the segment speeds dataset, so it also shows which routes have travel times
+    in which months. Downloads month by month, caching each month in data/raw/route_types_by_month/.
+    """
+    end = end or str(pd.Period.now("M") - 1)  # last complete month
+    cache_dir = RAW_DIR / "route_types_by_month"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+
+    frames = []
+    for m in pd.period_range(start, end, freq="M"):
+        path = cache_dir / f"{m}.csv"
+        if path.exists():
+            log.info("%s already downloaded, skipping", m)
+            frames.append(pd.read_csv(path))
+            continue
+        query = {
+            "$select": "route_id, route_type, sum(bus_trip_count) AS trips",
+            "$where": f"year = {m.year} and month = {m.month}",
+            "$group": "route_id, route_type",
+            "$limit": 5000,
+        }
+        log.info("Month %s", m)
+        df = run_query(query, base=SEGMENTS_BASE)
+        if df.empty:
+            log.info("No segment data for %s yet, stopping here", m)
+            break
+        df.insert(0, "month", str(m))
+        df.to_csv(path, index=False)
+        frames.append(df)
+
+    route_types = pd.concat(frames, ignore_index=True)
+    out_path = RAW_DIR / "route_types.csv"
+    route_types.to_csv(out_path, index=False)
+    log.info("Saved trip types of %d routes, %d months to %s",
+             route_types["route_id"].nunique(), route_types["month"].nunique(), out_path)
+    return route_types
+
+
 def download_hourly_ridership(start: str = "2025-01", end: str | None = None) -> pd.DataFrame:
     """Hourly boardings per route for the routes in data/processed/selected_routes.csv.
 
@@ -91,7 +131,7 @@ def download_hourly_ridership(start: str = "2025-01", end: str | None = None) ->
     caching each month in data/raw/hourly_ridership_by_month/. Skips the current, unfinished month.
     """
     routes = pd.read_csv(PROCESSED_DIR / "selected_routes.csv")["route"].tolist()
-    route_list = ", ".join(f"'{r}'" for r in routes)  # 'B6', 'B1', ...
+    route_list = ", ".join(f"'{r}'" for r in routes)  # 'B1', 'B82', ...
     end = end or str(pd.Period.now("M") - 1)  # last complete month
     cache_dir = RAW_DIR / "hourly_ridership_by_month"
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -183,6 +223,12 @@ def main() -> None:
         log.info("Monthly totals already downloaded, skipping (%s)", monthly_path)
     else:
         download_monthly_totals()
+
+    # Trip types for all routes, also used by notebook 01
+    if (RAW_DIR / "route_types.csv").exists():
+        log.info("Trip types already downloaded, skipping")
+    else:
+        download_route_types()
 
     # Hourly ridership and segment speeds need the route list from notebook 01
     if not (PROCESSED_DIR / "selected_routes.csv").exists():
