@@ -11,9 +11,11 @@ Output (results/ga/):
     plans.csv           best plan of every run (one column per route and block)
     convergence.csv     best fitness after each generation of every GA run
     tradeoff.csv        NSGA-II trade-off plans
+    run_times.csv       seconds taken by every run
 """
 import logging
 import os
+import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -58,12 +60,12 @@ def benchmark_plan(slots: pd.DataFrame, cost: fitness.BusPlanCost) -> np.ndarray
 
 
 def one_run(job: tuple[str, str, int]) -> tuple:
-    """One strategy, planning week and seed."""
+    """One strategy, planning week and seed, with the seconds it took."""
     week, strategy, seed = job
     slots, cost = fitness.load_week(week, use_scenarios=strategy != DETERMINISTIC)
-    if strategy == NSGA2:
-        return job, ga.run_nsga2(slots, cost, seed)
-    return job, ga.run_ga(slots, cost, seed)
+    start = time.perf_counter()
+    result = (ga.run_nsga2 if strategy == NSGA2 else ga.run_ga)(slots, cost, seed)
+    return job, result, time.perf_counter() - start
 
 
 def slot_names(slots: pd.DataFrame) -> list[str]:
@@ -77,19 +79,23 @@ def main() -> None:
             for seed in range(1, (RUNS_MAIN_WEEK if week == MAIN_WEEK else RUNS_OTHER_WEEKS) + 1)]
     jobs += [(week, NSGA2, seed) for week in weeks for seed in range(1, RUNS_NSGA2 + 1)]
 
-    plans, convergence, tradeoff = [], [], []
+    plans, convergence, tradeoff, run_times = [], [], [], []
     for week in weeks:
         slots, cost = fitness.load_week(week)
         names = slot_names(slots)
         mta_plan = ga.Limits(slots, cost.hours, limit_bus_hours=True).mta_plan
-        for strategy, plan in ((MTA, mta_plan), (BENCHMARK, benchmark_plan(slots, cost))):
+        start = time.perf_counter()
+        step_by_step = benchmark_plan(slots, cost)
+        run_times.append({"week_start": week, "strategy": BENCHMARK, "seed": 0, "seconds": time.perf_counter() - start})
+        for strategy, plan in ((MTA, mta_plan), (BENCHMARK, step_by_step)):
             plans.append({"week_start": week, "strategy": strategy, "seed": 0, **dict(zip(names, plan))})
 
     workers = max(1, (os.cpu_count() or 2) - 1)
     log.info("Starting %d GA and NSGA-II runs on %d processor cores", len(jobs), workers)
     with ProcessPoolExecutor(workers) as pool:
-        for done, ((week, strategy, seed), result) in enumerate(pool.map(one_run, jobs), start=1):
+        for done, ((week, strategy, seed), result, seconds) in enumerate(pool.map(one_run, jobs), start=1):
             key = {"week_start": week, "strategy": strategy, "seed": seed}
+            run_times.append({**key, "seconds": seconds})
             if strategy == NSGA2:
                 mta_cost = cost.running_cost(np.array(mta_plan))[0]
                 affordable = result[result["running_cost"] <= mta_cost]
@@ -102,10 +108,17 @@ def main() -> None:
             if done % 10 == 0:
                 log.info("%d of %d runs finished", done, len(jobs))
 
+    run_times = pd.DataFrame(run_times)
+    for strategy in (DETERMINISTIC, SCENARIO, NSGA2):
+        seconds = run_times.loc[run_times["strategy"] == strategy, "seconds"]
+        log.info("%s: %d runs, %.1f seconds per run, %.1f minutes in total",
+                 strategy, len(seconds), seconds.mean(), seconds.sum() / 60)
+
+    run_times.round(2).to_csv(RESULTS_DIR / "run_times.csv", index=False)
     pd.DataFrame(plans).to_csv(RESULTS_DIR / "plans.csv", index=False)
     pd.concat(convergence).round(1).to_csv(RESULTS_DIR / "convergence.csv", index=False)
     pd.concat(tradeoff).round(1).to_csv(RESULTS_DIR / "tradeoff.csv", index=False)
-    log.info("Saved plans.csv, convergence.csv and tradeoff.csv to %s", RESULTS_DIR)
+    log.info("Saved plans.csv, convergence.csv, tradeoff.csv and run_times.csv to %s", RESULTS_DIR)
 
 
 def real_days(week: str) -> fitness.BusPlanCost:

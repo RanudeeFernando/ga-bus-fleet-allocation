@@ -1,7 +1,8 @@
-"""Run the whole project pipeline in order (so far: download to the scenarios).
+"""Run the whole project pipeline in order from the downloads to the evaluated bus plans.
 
     python main.py                     run every step, skipping finished ones
     python main.py --rerun-notebooks   also re-run the notebooks (refreshes their outputs)
+    python main.py --rerun-ga          also run the GA and NSGA-II again
 
 Steps:
     1. Download monthly totals and trip types      src/data_download.py
@@ -12,6 +13,8 @@ Steps:
     6. Feature table for the forecast               src/features.py
     7. Demand forecast (ML)                         notebooks/03_demand_forecast.ipynb
     8. Scenarios for the planning weeks             src/scenarios.py
+    9. GA and NSGA-II runs                          src/evaluation.py
+   10. Results and charts                           notebooks/04_optimisation.ipynb
 
 Downloads are cached month by month, so re-runs only fetch what is missing.
 """
@@ -24,7 +27,7 @@ from pathlib import Path
 import nbformat
 from nbclient import NotebookClient
 
-from src import clean_data, data_download, features, scenarios
+from src import clean_data, data_download, evaluation, features, scenarios
 
 ROOT = Path(__file__).resolve().parent
 NOTEBOOKS = ROOT / "notebooks"
@@ -54,7 +57,7 @@ def notebook_step(name: str, output: Path, rerun: bool) -> None:
         run_notebook(name)
 
 
-def main(rerun_notebooks: bool) -> None:
+def main(rerun_notebooks: bool, rerun_ga: bool) -> None:
     log.info("Step 1: downloading monthly ridership totals and trip types for all routes")
     if (data_download.RAW_DIR / "monthly_totals_by_route.csv").exists():
         log.info("Skipping (monthly_totals_by_route.csv already exists)")
@@ -85,11 +88,23 @@ def main(rerun_notebooks: bool) -> None:
     notebook_step("03_demand_forecast.ipynb", ROOT / "results" / "ml" / "test_predictions.csv", rerun_notebooks)
     log.info("Step 8: building the ridership and travel time scenarios")
     scenarios.main()
+
+    log.info("Step 9: running the GA and NSGA-II on every planning week (takes several minutes)")
+    if (evaluation.RESULTS_DIR / "plans.csv").exists() and not rerun_ga:
+        log.info("Skipping (plans.csv already exists, use --rerun-ga to run it again)")
+    else:
+        evaluation.main()
+
+    log.info("Step 10: comparing the bus plans (notebooks/04_optimisation.ipynb)")
+    notebook_step("04_optimisation.ipynb", ROOT / "results" / "ga" / "summary.csv", rerun_notebooks or rerun_ga)
     log.info("Pipeline finished")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Run the data pipeline from download to scenarios.")
+    parser = argparse.ArgumentParser(description="Run the data pipeline from the downloads to the evaluated bus plans.")
     parser.add_argument("--rerun-notebooks", action="store_true",
                         help="re-run the notebooks even if their outputs exist")
-    main(parser.parse_args().rerun_notebooks)
+    parser.add_argument("--rerun-ga", action="store_true",
+                        help="run the GA and NSGA-II again even if their results exist")
+    args = parser.parse_args()
+    main(args.rerun_notebooks, args.rerun_ga)
