@@ -79,7 +79,7 @@ def main(rerun_notebooks: bool, rerun_ga: bool) -> None:
     if (data_download.RAW_DIR / "monthly_totals_by_route.csv").exists():
         log.info("Skipping (monthly_totals_by_route.csv already exists)")
     else:
-        data_download.download_monthly_totals()
+        data_download.download_monthly_ridership()
     if (data_download.RAW_DIR / "route_types.csv").exists():
         log.info("Skipping (route_types.csv already exists)")
     else:
@@ -90,7 +90,7 @@ def main(rerun_notebooks: bool, rerun_ga: bool) -> None:
 
     log_step("Downloading hourly ridership and travel times")
     data_download.download_hourly_ridership()
-    data_download.download_segment_speeds()
+    data_download.download_travel_times()
 
     log_step("Analysing data and defining time blocks")
     process_notebook("02_eda.ipynb", PROCESSED / "time_blocks.csv", rerun_notebooks)
