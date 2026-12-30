@@ -54,7 +54,7 @@ def run_query(query: dict, url: str = RIDERSHIP_URL) -> pd.DataFrame:
 
 def download_monthly_ridership() -> pd.DataFrame:
     """Download the monthly ridership of every route."""
-    cache_dir = RAW_DIR / "monthly_route_totals"
+    cache_dir = RAW_DIR / "monthly_ridership_by_month"
     cache_dir.mkdir(parents=True, exist_ok=True)
 
     frames = []
@@ -82,7 +82,7 @@ def download_monthly_ridership() -> pd.DataFrame:
         frames.append(df)
 
     monthly = pd.concat(frames, ignore_index=True)
-    out_path = RAW_DIR / "monthly_totals_by_route.csv"
+    out_path = RAW_DIR / "monthly_ridership.csv"
     monthly.to_csv(out_path, index=False)
     log.info("Saved %d rows (%d routes, %d months) to %s",
              len(monthly), monthly["bus_route"].nunique(),
@@ -171,7 +171,7 @@ def download_travel_times() -> pd.DataFrame:
     routes = pd.read_csv(PROCESSED_DIR / "selected_routes.csv")["route"].tolist()
     # Format the routes for the query: 'B1', 'B82', ...
     route_list = ", ".join(f"'{r}'" for r in routes)
-    cache_dir = RAW_DIR / "segment_speeds_by_month"
+    cache_dir = RAW_DIR / "travel_times_by_month"
     cache_dir.mkdir(parents=True, exist_ok=True)
     columns = ("year, month, day_of_week, hour_of_day, route_id, direction, route_type, "
                "stop_order, timepoint_stop_id, next_timepoint_stop_id, "
@@ -200,7 +200,7 @@ def download_travel_times() -> pd.DataFrame:
         frames.append(df)
 
     segments = pd.concat(frames, ignore_index=True)
-    out_path = RAW_DIR / "segment_speeds_selected.csv"
+    out_path = RAW_DIR / "travel_times_selected.csv"
     segments.to_csv(out_path, index=False)
     log.info("Saved %d rows (%d routes, %d months) to %s",
              len(segments), segments["route_id"].nunique(),

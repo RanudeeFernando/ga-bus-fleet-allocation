@@ -76,8 +76,8 @@ def process_notebook(name: str, output: Path, rerun: bool) -> None:
 def main(rerun_notebooks: bool, rerun_ga: bool) -> None:
     start = time.time()
     log_step("Downloading monthly ridership and trip types")
-    if (data_download.RAW_DIR / "monthly_totals_by_route.csv").exists():
-        log.info("Skipping (monthly_totals_by_route.csv already exists)")
+    if (data_download.RAW_DIR / "monthly_ridership.csv").exists():
+        log.info("Skipping (monthly_ridership.csv already exists)")
     else:
         data_download.download_monthly_ridership()
     if (data_download.RAW_DIR / "route_types.csv").exists():

@@ -2,7 +2,7 @@
 
 Inputs (data/raw/ and data/processed/):
     hourly_ridership_selected.csv   boardings per route per hour
-    segment_speeds_selected.csv     average travel time per route segment
+    travel_times_selected.csv       average travel time per route segment
     selected_routes.csv             the 15 routes (notebook 01)
     time_blocks.csv                 the 6 time blocks (notebook 02)
 
@@ -119,7 +119,7 @@ def clean_travel_times(blocks: pd.DataFrame, hour_to_block: dict[int, str]) -> p
     MTA buses = minutes that buses spend driving on all segments in an hour / 60. Each
     segment counts its own trips, so a trip that covers part of the route counts in part.
     """
-    seg = pd.read_csv(RAW_DIR / "segment_speeds_selected.csv")
+    seg = pd.read_csv(RAW_DIR / "travel_times_selected.csv")
     seg = seg[seg["route_id"].isin(load_routes()) & (seg["route_type"] != "School")
               & seg["day_of_week"].isin(WEEKDAYS)].copy()
     lengths = seg.groupby(["route_id", "direction"]).apply(route_length).rename("length_miles")
