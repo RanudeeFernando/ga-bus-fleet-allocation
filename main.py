@@ -26,6 +26,7 @@ Each month of data is saved once downloaded, so later runs only fetch missing mo
 import argparse
 import logging
 import os
+import sys
 import time
 from itertools import count
 from pathlib import Path
@@ -47,7 +48,7 @@ step_numbers = count(1)
 
 def log_step(title: str) -> None:
     """Log the start of a step."""
-    print()
+    print(file=sys.stderr)
     log.info("Step %d: %s", next(step_numbers), title)
 
 
