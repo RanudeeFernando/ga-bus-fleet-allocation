@@ -32,10 +32,14 @@ def run_query(query: dict, base: str = BASE) -> pd.DataFrame:
     """Send a SoQL query to the portal and return the result as a DataFrame."""
     url = base + urlencode(query)
     log.info("Query URL: %s", url)
-    log.info("Waiting for the server to calculate (can take a few minutes)...")
+    log.info("Waiting for the server response...")
     start = time.time()
-    response = requests.get(url, timeout=TIMEOUT_SECONDS)
-    response.raise_for_status()  # stops with a clear error if the server refused
+    try:
+        response = requests.get(url, timeout=TIMEOUT_SECONDS)
+        response.raise_for_status()  # error if the server refused
+    except requests.RequestException as error:
+        log.error("Download failed (%s). Check the internet connection and run main.py again.", type(error).__name__)
+        raise SystemExit(1)
     log.info("Response received in %.1f s (%.1f KB)",
              time.time() - start, len(response.content) / 1024)
     return pd.read_csv(io.StringIO(response.text))
