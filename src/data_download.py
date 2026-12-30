@@ -20,6 +20,7 @@ SEGMENTS_BASE = "https://data.ny.gov/resource/kufs-yh3x.csv?"  # MTA Bus Route S
 RAW_DIR = Path(__file__).resolve().parent.parent / "data" / "raw"
 PROCESSED_DIR = RAW_DIR.parent / "processed"
 TIMEOUT_SECONDS = 600  # give up after 10 minutes
+LAST_MONTH = "2026-11"  # last month of data used in the project
 
 logging.basicConfig(level=logging.INFO,
                     format="%(asctime)s  %(levelname)s  %(message)s",
@@ -46,7 +47,7 @@ def download_monthly_totals(start: str = "2025-01", end: str | None = None) -> p
     Asking month by month keeps each server query small enough not to time out.
     Each month is cached in data/raw/monthly_route_totals/, so re-runs skip finished months.
     """
-    end = end or str(pd.Period.now("M") - 1)  # last complete month
+    end = end or LAST_MONTH
     months = pd.period_range(start, end, freq="M")
     cache_dir = RAW_DIR / "monthly_route_totals"
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -90,7 +91,7 @@ def download_route_types(start: str = "2025-01", end: str | None = None) -> pd.D
     Comes from the segment speeds dataset, so it also shows which routes have travel times
     in which months. Downloads month by month, caching each month in data/raw/route_types_by_month/.
     """
-    end = end or str(pd.Period.now("M") - 1)  # last complete month
+    end = end or LAST_MONTH
     cache_dir = RAW_DIR / "route_types_by_month"
     cache_dir.mkdir(parents=True, exist_ok=True)
 
@@ -132,7 +133,7 @@ def download_hourly_ridership(start: str = "2025-01", end: str | None = None) ->
     """
     routes = pd.read_csv(PROCESSED_DIR / "selected_routes.csv")["route"].tolist()
     route_list = ", ".join(f"'{r}'" for r in routes)  # 'B1', 'B82', ...
-    end = end or str(pd.Period.now("M") - 1)  # last complete month
+    end = end or LAST_MONTH
     cache_dir = RAW_DIR / "hourly_ridership_by_month"
     cache_dir.mkdir(parents=True, exist_ok=True)
 
@@ -178,7 +179,7 @@ def download_segment_speeds(start: str = "2025-01", end: str | None = None) -> p
     """
     routes = pd.read_csv(PROCESSED_DIR / "selected_routes.csv")["route"].tolist()
     route_list = ", ".join(f"'{r}'" for r in routes)
-    end = end or str(pd.Period.now("M") - 1)
+    end = end or LAST_MONTH
     cache_dir = RAW_DIR / "segment_speeds_by_month"
     cache_dir.mkdir(parents=True, exist_ok=True)
     columns = ("year, month, day_of_week, hour_of_day, route_id, direction, route_type, "
