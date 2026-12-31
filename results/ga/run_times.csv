@@ -1,0 +1,111 @@
+week_start,strategy,seed,seconds
+2026-08-03,Deterministic GA,1,10.83
+2026-08-03,Deterministic GA,2,10.7
+2026-08-03,Deterministic GA,3,10.96
+2026-08-03,Deterministic GA,4,10.94
+2026-08-03,Deterministic GA,5,10.75
+2026-08-03,Scenario-based GA,1,28.65
+2026-08-03,Scenario-based GA,2,28.74
+2026-08-03,Scenario-based GA,3,28.88
+2026-08-03,Scenario-based GA,4,28.93
+2026-08-03,Scenario-based GA,5,28.82
+2026-09-14,Deterministic GA,1,10.63
+2026-09-14,Deterministic GA,2,10.87
+2026-09-14,Deterministic GA,3,10.82
+2026-09-14,Deterministic GA,4,11.05
+2026-09-14,Deterministic GA,5,10.73
+2026-09-14,Deterministic GA,6,11.35
+2026-09-14,Deterministic GA,7,11.39
+2026-09-14,Deterministic GA,8,11.55
+2026-09-14,Deterministic GA,9,11.9
+2026-09-14,Deterministic GA,10,11.61
+2026-09-14,Deterministic GA,11,11.43
+2026-09-14,Deterministic GA,12,11.58
+2026-09-14,Deterministic GA,13,11.45
+2026-09-14,Deterministic GA,14,11.66
+2026-09-14,Deterministic GA,15,11.58
+2026-09-14,Deterministic GA,16,10.42
+2026-09-14,Deterministic GA,17,10.34
+2026-09-14,Deterministic GA,18,10.34
+2026-09-14,Deterministic GA,19,10.3
+2026-09-14,Deterministic GA,20,10.35
+2026-09-14,Deterministic GA,21,10.28
+2026-09-14,Deterministic GA,22,10.4
+2026-09-14,Deterministic GA,23,10.26
+2026-09-14,Deterministic GA,24,10.25
+2026-09-14,Deterministic GA,25,10.34
+2026-09-14,Deterministic GA,26,12.0
+2026-09-14,Deterministic GA,27,12.01
+2026-09-14,Deterministic GA,28,11.78
+2026-09-14,Deterministic GA,29,13.0
+2026-09-14,Deterministic GA,30,12.98
+2026-09-14,Scenario-based GA,1,60.13
+2026-09-14,Scenario-based GA,2,59.9
+2026-09-14,Scenario-based GA,3,60.65
+2026-09-14,Scenario-based GA,4,61.24
+2026-09-14,Scenario-based GA,5,61.41
+2026-09-14,Scenario-based GA,6,60.77
+2026-09-14,Scenario-based GA,7,62.6
+2026-09-14,Scenario-based GA,8,62.21
+2026-09-14,Scenario-based GA,9,62.75
+2026-09-14,Scenario-based GA,10,62.16
+2026-09-14,Scenario-based GA,11,65.29
+2026-09-14,Scenario-based GA,12,64.65
+2026-09-14,Scenario-based GA,13,65.28
+2026-09-14,Scenario-based GA,14,65.59
+2026-09-14,Scenario-based GA,15,65.87
+2026-09-14,Scenario-based GA,16,65.36
+2026-09-14,Scenario-based GA,17,64.17
+2026-09-14,Scenario-based GA,18,65.73
+2026-09-14,Scenario-based GA,19,64.89
+2026-09-14,Scenario-based GA,20,66.38
+2026-09-14,Scenario-based GA,21,65.06
+2026-09-14,Scenario-based GA,22,64.67
+2026-09-14,Scenario-based GA,23,65.63
+2026-09-14,Scenario-based GA,24,64.05
+2026-09-14,Scenario-based GA,25,65.34
+2026-09-14,Scenario-based GA,26,62.23
+2026-09-14,Scenario-based GA,27,61.93
+2026-09-14,Scenario-based GA,28,61.01
+2026-09-14,Scenario-based GA,29,61.09
+2026-09-14,Scenario-based GA,30,61.11
+2026-10-05,Deterministic GA,1,14.39
+2026-10-05,Deterministic GA,2,14.14
+2026-10-05,Deterministic GA,3,13.55
+2026-10-05,Deterministic GA,4,14.02
+2026-10-05,Deterministic GA,5,13.65
+2026-10-05,Scenario-based GA,1,45.89
+2026-10-05,Scenario-based GA,2,47.5
+2026-10-05,Scenario-based GA,3,45.67
+2026-10-05,Scenario-based GA,4,48.3
+2026-10-05,Scenario-based GA,5,48.02
+2026-11-02,Deterministic GA,1,13.44
+2026-11-02,Deterministic GA,2,12.65
+2026-11-02,Deterministic GA,3,12.74
+2026-11-02,Deterministic GA,4,16.19
+2026-11-02,Deterministic GA,5,14.26
+2026-11-02,Scenario-based GA,1,46.56
+2026-11-02,Scenario-based GA,2,46.66
+2026-11-02,Scenario-based GA,3,47.52
+2026-11-02,Scenario-based GA,4,46.97
+2026-11-02,Scenario-based GA,5,48.35
+2026-08-03,NSGA-II,1,104.24
+2026-08-03,NSGA-II,2,104.14
+2026-08-03,NSGA-II,3,103.71
+2026-08-03,NSGA-II,4,104.61
+2026-08-03,NSGA-II,5,102.27
+2026-09-14,NSGA-II,1,94.97
+2026-09-14,NSGA-II,2,94.44
+2026-09-14,NSGA-II,3,93.61
+2026-09-14,NSGA-II,4,93.75
+2026-09-14,NSGA-II,5,93.86
+2026-10-05,NSGA-II,1,89.7
+2026-10-05,NSGA-II,2,88.83
+2026-10-05,NSGA-II,3,89.35
+2026-10-05,NSGA-II,4,88.12
+2026-10-05,NSGA-II,5,87.27
+2026-11-02,NSGA-II,1,57.84
+2026-11-02,NSGA-II,2,58.54
+2026-11-02,NSGA-II,3,59.26
+2026-11-02,NSGA-II,4,56.89
+2026-11-02,NSGA-II,5,56.33
