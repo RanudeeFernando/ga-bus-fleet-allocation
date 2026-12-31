@@ -1,13 +1,13 @@
-"""Build the feature table for the demand forecast.
+"""
+Builds the input features for the ridership forecast.
 
-Input:  data/processed/demand_by_block.csv   boardings per route, service day and block
-Output: data/processed/features.csv          one row per route, service day and block, with
-                                             calendar features, past-demand features and
-                                             the train / validation / test label
+Input:
+- demand_by_block.csv: riders per route, day and block
 
-Every past-demand feature looks at least 7 days back, because the GA plans a week
-ahead and the latest week is not known yet when the plan is made. Lags are looked up
-by date, so a missing day gives a blank value instead of a value from the wrong day.
+Output:
+- features.csv: the same rows with calendar features, past ridership and the data split
+
+Past ridership is always at least 7 days old, because the plan is made one week ahead.
 """
 import logging
 from pathlib import Path
@@ -19,13 +19,14 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
 PROCESSED_DIR = ROOT / "data" / "processed"
 
-TRAIN_END = "2026-04-30"      # last training day
-VAL_END = "2026-07-31"        # last validation day; later days are the test set
-LAG_DAYS = [7, 14, 21, 28]    # same weekday 1 to 4 weeks earlier
+# Last day of the training and validation data, with later days used for testing
+TRAIN_END = "2026-04-30"
+VAL_END = "2026-07-31"
 
-# Holidays grouped by how much ridership drops (see notebooks/02_eda.ipynb):
-# major = riders fall to ~30-45% of a normal day; none = NY-only days with normal ridership.
-# Every other holiday counts as moderate (~60-90%).
+# Same weekday 1 to 4 weeks earlier
+LAG_DAYS = [7, 14, 21, 28]
+
+# Holiday groups from 02_eda.ipynb, with all other holidays counted as moderate
 MAJOR_HOLIDAYS = {"New Year's Day", "Thanksgiving Day", "Christmas Day"}
 NO_IMPACT_HOLIDAYS = {"Lincoln's Birthday", "Susan B. Anthony Day", "Election Day"}
 
@@ -36,7 +37,7 @@ log = logging.getLogger(__name__)
 
 
 def holiday_impact(name: str | None) -> int:
-    """0 = none (ordinary day or a no-impact holiday), 1 = moderate, 2 = major."""
+    """Return the holiday impact: 0 for none, 1 for moderate and 2 for major."""
     if name is None:
         return 0
     name = name.replace(" (observed)", "")
@@ -48,10 +49,11 @@ def holiday_impact(name: str | None) -> int:
 
 
 def add_calendar(df: pd.DataFrame) -> pd.DataFrame:
-    """Day of week, month, weekend flag and holiday impact (New York calendar)."""
+    """Add the day of the week, month, weekend flag and holiday impact."""
     date = df["service_date"]
     ny_holidays = holidays.US(state="NY", years=range(date.dt.year.min(), date.dt.year.max() + 1))
-    df["day_of_week"] = date.dt.day_of_week                  # 0 = Monday
+    # Day of the week, where 0 is Monday
+    df["day_of_week"] = date.dt.day_of_week
     df["month"] = date.dt.month
     df["is_weekend"] = (df["day_of_week"] >= 5).astype(int)
     df["holiday_impact"] = date.dt.date.map(lambda d: holiday_impact(ny_holidays.get(d)))
@@ -59,21 +61,25 @@ def add_calendar(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def add_lags(df: pd.DataFrame) -> pd.DataFrame:
-    """Boardings in the same route and block 7, 14, 21 and 28 days earlier,
-    plus their average and spread (the last 4 weeks)."""
+    """Add the riders 1 to 4 weeks earlier, with their average and spread."""
+    # Match by date, so a missing day stays blank
     past = df[["route", "block", "service_date", "boardings"]]
     for k in LAG_DAYS:
         shifted = past.assign(service_date=past["service_date"] + pd.Timedelta(days=k))
         df = df.merge(shifted.rename(columns={"boardings": f"lag_{k}"}),
                       on=["route", "block", "service_date"], how="left")
     lag_cols = [f"lag_{k}" for k in LAG_DAYS]
-    df["mean_4w"] = df[lag_cols].mean(axis=1)                # skips blanks
+
+    # Average and spread of the last 4 weeks, ignoring blanks
+    df["mean_4w"] = df[lag_cols].mean(axis=1)
     df["std_4w"] = df[lag_cols].std(axis=1)
-    return df.drop(columns="lag_21")                         # used only inside the 4-week stats
+
+    # Week 3 is only needed for the average and spread
+    return df.drop(columns="lag_21")
 
 
 def add_split(df: pd.DataFrame) -> pd.DataFrame:
-    """Chronological train / validation / test label."""
+    """Label each row as training, validation or test data by date."""
     df["split"] = np.select(
         [df["service_date"] <= TRAIN_END, df["service_date"] <= VAL_END],
         ["train", "val"], default="test")
@@ -91,12 +97,9 @@ def main() -> None:
     features.round({"mean_4w": 1, "std_4w": 1}).to_csv(out_path, index=False)
     log.info("Saved %d rows to %s", len(features), out_path)
 
+    # Summary of the rows in each split
     usable = features.dropna(subset=["boardings", "lag_28"])
     summary = usable.groupby("split", sort=False).agg(days=("service_date", "nunique"), rows=("route", "size"))
     log.info("Rows with a target and all lags, by split:\n%s", summary.to_string())
     impact_days = features.groupby("holiday_impact")["service_date"].nunique()
     log.info("Days by holiday impact (0 none, 1 moderate, 2 major): %s", impact_days.to_dict())
-
-
-if __name__ == "__main__":
-    main()
