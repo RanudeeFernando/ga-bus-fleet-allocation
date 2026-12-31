@@ -1,0 +1,12 @@
+,gain_%
+mean_4w,75.69
+lag_28,13.67
+lag_7,8.73
+holiday_impact,0.53
+std_4w,0.48
+month,0.3
+lag_14,0.29
+day_of_week,0.15
+route,0.09
+block,0.07
+is_weekend,0.01
